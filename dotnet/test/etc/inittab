@@ -1,0 +1,22 @@
+# /etc/inittab - minimal BusyBox init configuration
+# Runs two services:
+# 1. socat forwarding TCP port 55505 to vsock (CID 2, port 80)
+# 2. dotnet application whose DLL name is stored in /entrypoint.txt
+
+# Format: id:runlevels:action:process
+# Leave id empty for non-getty daemons so BusyBox doesn't try to open /dev/<id>.
+
+## Early system mounts (proc, sysfs, tmpfs scratch areas)
+::sysinit:/bin/mount -t devtmpfs devtmpfs /dev
+::sysinit:/bin/mkdir -p /dev/pts
+::sysinit:/bin/mount -t devpts devpts /dev/pts
+::sysinit:/bin/mount -t proc proc /proc
+::sysinit:/bin/mount -t sysfs sys /sys
+::sysinit:/bin/mkdir -p /tmp /dev/shm /var/tmp /run
+::sysinit:/bin/mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
+::sysinit:/bin/mount -t tmpfs -o nosuid,nodev tmpfs /dev/shm
+::sysinit:/bin/mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs /run
+::sysinit:/bin/chmod 1777 /var/tmp
+
+::respawn:/bin/sh -c 'exec socat TCP-LISTEN:55505,fork,reuseaddr VSOCK-CONNECT:2:80'
+::once:/bin/sh -c '/bin/dotnet "/app/$(cat /entrypoint.txt)"; rc=$?; echo "dotnet exited rc=$rc, powering off" >&2; sync; poweroff -f'
